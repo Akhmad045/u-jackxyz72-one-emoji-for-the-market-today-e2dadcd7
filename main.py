@@ -90,6 +90,7 @@ Usage:
 import argparse
 import hashlib
 import sys
+import unicodedata
 from pathlib import Path
 
 # The emoji. U+1FAA6 HEADSTONE - a single code point, no ZWJ, no
@@ -98,7 +99,18 @@ from pathlib import Path
 EMOJI = "\U0001FAA6"
 
 
+def validate_entry(text: str) -> None:
+    """Fail loudly if the pick ever stops being exactly one emoji."""
+    if len(text) != 1:
+        raise ValueError("entry must be exactly one character, got %d" % len(text))
+    if text.strip() != text or not text.strip():
+        raise ValueError("entry must not be whitespace")
+    if unicodedata.name(text, "") != "HEADSTONE":
+        raise ValueError("entry must be the headstone emoji, got U+%04X" % ord(text))
+
+
 def write_entry(dest: Path) -> bytes:
+    validate_entry(EMOJI)
     data = EMOJI.encode("utf-8")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
@@ -109,6 +121,7 @@ def self_test(dest: Path) -> int:
     data = write_entry(dest)
     text = data.decode("utf-8")
     print("emoji: %s" % text)
+    print("unicode name: %s" % unicodedata.name(text, "?"))
     print("code points: %d" % len(text))
     print("bytes: %d" % len(data))
     print("sha256: %s" % hashlib.sha256(data).hexdigest())
@@ -122,8 +135,14 @@ def self_test(dest: Path) -> int:
     if len(text) != 1:
         print("FAIL: entry must be exactly one emoji, got %d chars" % len(text))
         ok = False
+    if unicodedata.name(text, "") != "HEADSTONE":
+        print("FAIL: entry is not the headstone emoji")
+        ok = False
     if data != b"\xf0\x9f\xaa\xa6":
         print("FAIL: bytes are not the headstone emoji")
+        ok = False
+    if data.endswith(b"\n"):
+        print("FAIL: entry must not end with a newline")
         ok = False
     print("GATE: %s" % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
